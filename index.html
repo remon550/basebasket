@@ -101,7 +101,14 @@
       background: transparent; color: #fff; border: 1px solid #3a4150; border-radius: 999px;
       padding: 8px 12px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
     }
-    .agent-actions button:hover, .agent-go:hover { border-color: #fff; }
+    .agent-actions button.on { background: var(--cb-blue); border-color: var(--cb-blue); }
+    .agent-board { margin-top: 12px; overflow-x: auto; }
+    .agent-board table { width: 100%; font-size: 0.78rem; }
+    .agent-board th { color: #9aa3b2; }
+    .agent-board td { color: #fff; border-top-color: #2a3140; }
+    .agent-board .keep { color: #3dd68c; font-weight: 700; }
+    .agent-board .drop { color: #ff8b8b; font-weight: 700; }
+    .agent-board .pass { color: #9aa3b2; }
     .agent-form { display: flex; gap: 8px; margin-top: 10px; }
     .agent-form input {
       flex: 1; border: 1px solid #3a4150; background: #14161a; color: #fff; border-radius: 12px;
@@ -152,8 +159,8 @@
   <div class="container">
     <header>
       <div class="logo">BaseBasket</div>
-      <h1>Share a stock call on Base</h1>
-      <p>Build an equal-weight basket of Coinbase tokenized stocks, or let the agent pick from live prices and the Coinbase reference. The link freezes the entry price.</p>
+      <h1>An agent that posts stock calls</h1>
+      <p>It reads Coinbase tokenized stocks on Base, shows every keep and drop, and locks the entry price in the link.</p>
       <div class="badge">#StocksMaxxing · Markets + Agents</div>
     </header>
 
@@ -173,6 +180,7 @@
         <button class="agent-go" type="submit">Run</button>
       </form>
       <ol class="agent-log" id="agentLog"></ol>
+      <div class="agent-board" id="agentBoard"></div>
     </section>
 
     <div class="toolbar" id="presets">
@@ -290,7 +298,8 @@
       call = {
         time: callTime || Math.floor(Date.now() / 1000),
         px: Object.fromEntries(shared.map((s, i) => [s, pxList[i]])),
-        note: (params.get("note") || "").slice(0, 140)
+        note: (params.get("note") || "").slice(0, 140),
+        by: params.get("by") === "agent" ? "agent" : "human"
       };
     }
 
@@ -399,6 +408,7 @@
       if (call && callMatches()) {
         p.set("px", list.map((s) => call.px[s]).join(","));
         p.set("t", String(call.time));
+        if (call.by === "agent") p.set("by", "agent");
       }
       const qs = p.toString();
       history.replaceState(null, "", qs ? location.pathname + "?" + qs : location.pathname);
@@ -522,11 +532,20 @@
         if (parts.length) since = parts.reduce((a, b) => a + b, 0) / parts.length;
       }
       if (matched && since != null) {
-        const sincePnl = amount() * since / 100;
-        banner.hidden = false;
-        banner.innerHTML = `<div class="kicker">Shared call · ${esc(ago(call.time))}</div>
-          <div class="big ${since >= 0 ? "up" : "down"}">${since >= 0 ? "+" : ""}${since.toFixed(2)}% since call</div>
-          <div class="sub">${esc(basketName())}${call.note ? " — " + esc(call.note) : ""} · ${sincePnl >= 0 ? "+" : "−"}${money(Math.abs(sincePnl))} on ${money(amount())}</div>`;
+        const age = Math.floor(Date.now() / 1000 - call.time);
+        const who = call.by === "agent" ? "Agent call" : "Shared call";
+        if (age < 90) {
+          banner.hidden = false;
+          banner.innerHTML = `<div class="kicker">${esc(who)} · just posted</div>
+            <div class="big">Entry price locked</div>
+            <div class="sub">${esc(basketName())}${call.note ? " — " + esc(call.note) : ""}</div>`;
+        } else {
+          const sincePnl = amount() * since / 100;
+          banner.hidden = false;
+          banner.innerHTML = `<div class="kicker">${esc(who)} · ${esc(ago(call.time))}</div>
+            <div class="big ${since >= 0 ? "up" : "down"}">${since >= 0 ? "+" : ""}${since.toFixed(2)}% since call</div>
+            <div class="sub">${esc(basketName())}${call.note ? " — " + esc(call.note) : ""} · ${sincePnl >= 0 ? "+" : "−"}${money(Math.abs(sincePnl))} on ${money(amount())}</div>`;
+        }
       } else {
         banner.hidden = true;
       }
@@ -625,91 +644,142 @@
 
     function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
+    let agentBusy = false;
+
+    function clip(s, n) {
+      if (s.length <= n) return s;
+      const cut = s.slice(0, n - 1);
+      const i = cut.lastIndexOf(" ");
+      return (i > 40 ? cut.slice(0, i) : cut).replace(/[,\s]+$/, "") + "…";
+    }
+
+    function scoreBook(mode, all, aiAsked) {
+      const aiSet = new Set(["NVDAc", "AMDc", "AVGOc", "PLTRc", "ANTc"]);
+      let universe = all;
+      if (mode === "ai" || (mode === "cheap" && aiAsked)) universe = all.filter((r) => aiSet.has(r.symbol));
+      if (mode === "cheap") universe = universe.filter((r) => r.gap != null);
+      const rows = universe.map((r) => {
+        let drop = false;
+        let reason = "";
+        let score = r.change;
+        if (mode === "cheap") {
+          score = -r.gap;
+          reason = r.gap.toFixed(2) + "% vs reference";
+        } else if (mode === "momentum") {
+          score = r.change;
+          reason = (r.change >= 0 ? "+" : "") + r.change.toFixed(2) + "% 24h";
+        } else if (mode === "ai") {
+          if (r.gap != null && r.gap > 1) { drop = true; score = -100; reason = "Rich by " + r.gap.toFixed(2) + "%"; }
+          else if (r.gap == null) reason = "No Coinbase reference, so it cannot be called rich";
+          else reason = "Not rich (" + r.gap.toFixed(2) + "%)";
+        } else if (r.gap != null && r.gap > 0.35) {
+          drop = true; score = -100; reason = "Rich by " + r.gap.toFixed(2) + "%";
+        } else {
+          reason = (r.change >= 0 ? "+" : "") + r.change.toFixed(2) + "% 24h";
+        }
+        return { ...r, drop, reason, score, decision: "Pass" };
+      });
+      const ranked = rows.slice().sort((a, b) => b.score - a.score);
+      const kept = mode === "ai" ? ranked.filter((r) => !r.drop) : ranked.filter((r) => !r.drop).slice(0, 5);
+      const keep = new Set(kept.map((r) => r.symbol));
+      ranked.forEach((r) => { r.decision = r.drop ? "Drop" : keep.has(r.symbol) ? "Buy" : "Pass"; });
+      return { ranked, picked: kept };
+    }
+
     async function runAgent(kind, rawCmd) {
+      if (agentBusy) return;
+      agentBusy = true;
       const cmd = (rawCmd || "").toLowerCase();
       const all = STOCKS.map((s) => {
         const q = quotes[s.symbol] || { price: 0, change: 0 };
         return { ...s, price: q.price, change: q.change || 0, gap: gap(q.price, NAV[s.symbol]) };
       }).filter((r) => r.price > 0);
       const ol = document.getElementById("agentLog");
+      const board = document.getElementById("agentBoard");
       const lines = [];
       const push = (line) => {
         lines.push(line);
         ol.innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
       };
-      if (!all.length) {
-        push("No live prices yet. Run the agent again in a second.");
-        return;
-      }
-      let mode = kind;
-      if (!mode || mode === "ask") {
-        if (/cheap|discount|reference/.test(cmd)) mode = "cheap";
-        else if (/ai|chip|nvidia/.test(cmd)) mode = "ai";
-        else if (/rich|avoid|skip/.test(cmd)) mode = "avoid";
-        else mode = "momentum";
-      }
-      const aiSet = new Set(["NVDAc", "AMDc", "AVGOc", "PLTRc", "ANTc"]);
-      const aiAsked = /ai|chip|nvidia/.test(cmd);
-      push(`Read ${all.length} Coinbase stocks with a live Base price.`);
-      await sleep(250);
-
-      let picked = [];
-      let name = "Agent call";
-      let thesis = "";
-      if (mode === "cheap") {
-        let pool = all.filter((r) => r.gap != null);
-        if (aiAsked) {
-          pool = pool.filter((r) => aiSet.has(r.symbol));
-          push("Kept only AI names, then ranked them against the Coinbase reference.");
-        } else {
-          push(`${pool.length} names have a Coinbase reference. Ranking the discounts.`);
+      try {
+        if (!all.length) {
+          push("No live prices yet. Run the agent again in a second.");
+          return;
         }
-        await sleep(250);
-        picked = pool.slice().sort((a, b) => a.gap - b.gap).slice(0, 5);
-        name = aiAsked ? "Agent: cheap AI" : "Agent: cheap vs reference";
-        thesis = picked.length
-          ? `Widest discounts to the Coinbase reference: ${picked.map((r) => r.symbol + " " + r.gap.toFixed(2) + "%").join(", ")}.`
-          : "No reference price on this set.";
-      } else if (mode === "momentum") {
-        picked = all.slice().sort((a, b) => b.change - a.change).slice(0, 5);
-        push("Ranked the book by 24h change and took the top 5.");
-        await sleep(250);
-        name = "Agent: 24h leaders";
-        thesis = `Strongest 24h moves: ${picked.map((r) => r.symbol + " " + (r.change >= 0 ? "+" : "") + r.change.toFixed(2) + "%").join(", ")}.`;
-      } else if (mode === "ai") {
-        const pool = all.filter((r) => aiSet.has(r.symbol));
-        const rich = pool.filter((r) => r.gap != null && r.gap > 1);
-        picked = pool.filter((r) => !(r.gap != null && r.gap > 1));
-        if (!picked.length) picked = pool;
-        push("Universe is NVDA, AMD, Broadcom, Palantir, and Anthropic.");
-        await sleep(250);
-        push(rich.length ? `Dropped ${rich.map((r) => r.symbol).join(", ")} for trading more than 1% rich.` : "None of the AI names were more than 1% rich.");
-        name = "Agent: AI, skip rich";
-        thesis = rich.length
-          ? `Held the AI basket and dropped ${rich.map((r) => r.symbol).join(", ")}, which traded rich to Coinbase.`
-          : "Held the AI names. None were more than 1% rich to the Coinbase reference.";
-      } else {
-        const rich = all.filter((r) => r.gap != null && r.gap > 0.35);
-        const pool = all.filter((r) => !(r.gap != null && r.gap > 0.35));
-        push(rich.length
-          ? `Dropped ${rich.map((r) => r.symbol).join(", ")} for trading rich to the reference.`
-          : "Nothing in the book was rich to the Coinbase reference.");
-        await sleep(250);
-        picked = pool.slice().sort((a, b) => b.change - a.change).slice(0, 5);
-        push("Took the best 24h moves still left.");
-        name = "Agent: leaders, not rich";
-        thesis = `Skipped rich names and kept the best 24h moves: ${picked.map((r) => r.symbol).join(", ")}.`;
-      }
+        let mode = kind;
+        if (!mode || mode === "ask") {
+          if (/cheap|discount|reference/.test(cmd)) mode = "cheap";
+          else if (/ai|chip|nvidia/.test(cmd)) mode = "ai";
+          else if (/rich|avoid|skip/.test(cmd)) mode = "avoid";
+          else mode = "momentum";
+        }
+        const aiAsked = /ai|chip|nvidia/.test(cmd);
+        document.querySelectorAll("[data-agent]").forEach((b) => b.classList.toggle("on", b.dataset.agent === mode));
+        push("Read " + all.length + " Coinbase stocks with a live Base price.");
+        await sleep(200);
+        const noRef = all.filter((r) => r.gap == null).map((r) => r.symbol);
+        if (mode === "cheap") push(noRef.length ? "Ignored " + noRef.join(", ") + " because Coinbase has no reference price." : "Every name has a Coinbase reference.");
+        else if (mode === "ai") push("Universe is NVDA, AMD, Broadcom, Palantir, and Anthropic.");
+        else if (mode === "avoid") push("A name is rich when the Base price is more than 0.35% over the Coinbase reference.");
+        else push("Ranking the book by the last 24 hours.");
+        await sleep(200);
 
-      selected.clear();
-      call = null;
-      picked.forEach((r) => selected.add(r.symbol));
-      document.getElementById("basketName").value = name.slice(0, 40);
-      document.getElementById("note").value = thesis.slice(0, 140);
-      document.querySelectorAll(".preset").forEach((b) => b.classList.remove("active"));
-      if (picked[0]) showChart(picked[0].symbol);
-      push(`Wrote ${picked.map((r) => r.symbol).join(", ") || "nothing"} into the call.`);
-      render();
+        const { ranked, picked } = scoreBook(mode, all, aiAsked);
+        const dropped = ranked.filter((r) => r.decision === "Drop");
+        push(dropped.length ? "Dropped " + dropped.map((r) => r.symbol).join(", ") + "." : "Nothing was dropped.");
+        board.innerHTML = `<table><thead><tr><th>Stock</th><th class="num">24h</th><th class="num">Vs reference</th><th>Decision</th><th>Why</th></tr></thead><tbody>${
+          ranked.map((r) => `<tr>
+            <td>${r.symbol}</td>
+            <td class="num">${r.change >= 0 ? "+" : ""}${r.change.toFixed(2)}%</td>
+            <td class="num">${r.gap == null ? "—" : (r.gap > 0 ? "+" : "") + r.gap.toFixed(2) + "%"}</td>
+            <td class="${r.decision === "Buy" ? "keep" : r.decision === "Drop" ? "drop" : "pass"}">${r.decision}</td>
+            <td>${esc(r.reason)}</td>
+          </tr>`).join("")
+        }</tbody></table>`;
+
+        if (!picked.length) {
+          push("No buy. The agent did not post a call.");
+          return;
+        }
+        const names = {
+          cheap: aiAsked ? "Agent: cheap AI" : "Agent: cheap vs reference",
+          momentum: "Agent: 24h leaders",
+          ai: "Agent: AI, skip rich",
+          avoid: "Agent: leaders, not rich"
+        };
+        const thesis = clip(
+          mode === "cheap"
+            ? "Bought the widest discounts to the Coinbase reference: " + picked.map((r) => r.symbol + " " + r.gap.toFixed(2) + "%").join(", ") + "."
+            : mode === "ai"
+              ? "AI basket. " + (dropped.length ? "Dropped " + dropped.map((r) => r.symbol).join(", ") + " for trading rich." : "Kept names that were not rich, and named the ones with no reference.")
+              : mode === "avoid"
+                ? "Skipped rich names, then bought the best 24h moves: " + picked.map((r) => r.symbol).join(", ") + "."
+                : "Bought the strongest 24h moves: " + picked.map((r) => r.symbol + " " + (r.change >= 0 ? "+" : "") + r.change.toFixed(2) + "%").join(", ") + ".",
+          140
+        );
+        selected.clear();
+        picked.forEach((r) => selected.add(r.symbol));
+        document.getElementById("basketName").value = names[mode] || "Agent call";
+        document.getElementById("note").value = thesis;
+        document.querySelectorAll(".preset").forEach((b) => b.classList.remove("active"));
+        call = {
+          time: Math.floor(Date.now() / 1000),
+          px: Object.fromEntries(picked.map((r) => [r.symbol, r.price])),
+          note: thesis,
+          by: "agent"
+        };
+        if (picked[0]) showChart(picked[0].symbol);
+        render();
+        try {
+          await navigator.clipboard.writeText(location.href);
+          toast("Agent posted the call");
+        } catch (e) {
+          toast("Agent posted the call. Link is in the address bar.");
+        }
+        push("Posted " + picked.map((r) => r.symbol).join(", ") + " and locked the entry price.");
+      } finally {
+        agentBusy = false;
+      }
     }
 
     document.getElementById("agent").addEventListener("click", (e) => {
