@@ -16,6 +16,7 @@
       --muted: #5b616e;
       --border: #e5e7eb;
       --green: #05b169;
+      --red: #cf202f;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -62,7 +63,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 20px 16px;
+      padding: 16px;
       cursor: pointer;
       transition: all 0.15s ease;
       box-shadow: 0 1px 2px rgba(0,0,0,0.04);
@@ -78,17 +79,29 @@
     }
     .stock-card .symbol {
       font-weight: 700;
-      font-size: 1.15rem;
+      font-size: 1.1rem;
     }
     .stock-card .name {
       color: var(--muted);
-      font-size: 0.85rem;
-      margin-top: 2px;
+      font-size: 0.8rem;
+      margin-top: 1px;
     }
     .stock-card .price {
-      margin-top: 12px;
-      font-size: 1.1rem;
+      margin-top: 8px;
+      font-size: 1.05rem;
       font-weight: 600;
+    }
+    .change {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .change.up { color: var(--green); }
+    .change.down { color: var(--red); }
+    .sparkline {
+      width: 100%;
+      height: 40px;
+      margin-top: 8px;
     }
     .basket-panel {
       background: var(--surface);
@@ -177,24 +190,39 @@
     ];
 
     const selected = new Set();
-    const prices = {};
+    const data = {}; // { symbol: { price, change24h } }
 
-    async function fetchPrice(address) {
+    async function fetchData(address) {
       try {
         const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${address}`);
-        const data = await res.json();
-        if (data.pairs && data.pairs.length) {
-          const top = data.pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
-          return parseFloat(top.priceUsd) || 0;
+        const json = await res.json();
+        if (json.pairs && json.pairs.length) {
+          const top = json.pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+          return {
+            price: parseFloat(top.priceUsd) || 0,
+            change24h: parseFloat(top.priceChange?.h24) || 0
+          };
         }
       } catch (e) {}
-      return 0;
+      return { price: 0, change24h: 0 };
     }
 
-    async function loadPrices() {
+    function makeSparkline(change) {
+      const isUp = change >= 0;
+      const color = isUp ? "#05b169" : "#cf202f";
+      // Simple fake sparkline based on direction
+      const points = isUp
+        ? "0,32 20,28 40,24 60,18 80,12 100,8 120,4"
+        : "0,8 20,12 40,18 60,24 80,28 100,32 120,36";
+      return `<svg class="sparkline" viewBox="0 0 120 40" preserveAspectRatio="none">
+        <polyline fill="none" stroke="${color}" stroke-width="2" points="${points}" />
+      </svg>`;
+    }
+
+    async function loadData() {
       document.getElementById("stockGrid").classList.add("loading");
       for (const s of STOCKS) {
-        prices[s.symbol] = await fetchPrice(s.address);
+        data[s.symbol] = await fetchData(s.address);
       }
       document.getElementById("stockGrid").classList.remove("loading");
       renderGrid();
@@ -203,13 +231,20 @@
 
     function renderGrid() {
       const grid = document.getElementById("stockGrid");
-      grid.innerHTML = STOCKS.map(s => `
-        <div class="stock-card ${selected.has(s.symbol) ? "selected" : ""}" data-symbol="${s.symbol}">
-          <div class="symbol">${s.symbol}</div>
-          <div class="name">${s.name}</div>
-          <div class="price">$${prices[s.symbol] ? prices[s.symbol].toFixed(2) : "…"}</div>
-        </div>
-      `).join("");
+      grid.innerHTML = STOCKS.map(s => {
+        const d = data[s.symbol] || { price: 0, change24h: 0 };
+        const changeClass = d.change24h >= 0 ? "up" : "down";
+        const changeSign = d.change24h >= 0 ? "+" : "";
+        return `
+          <div class="stock-card ${selected.has(s.symbol) ? "selected" : ""}" data-symbol="${s.symbol}">
+            <div class="symbol">${s.symbol}</div>
+            <div class="name">${s.name}</div>
+            <div class="price">$${d.price ? d.price.toFixed(2) : "…"}</div>
+            <div class="change ${changeClass}">${changeSign}${d.change24h.toFixed(2)}%</div>
+            ${makeSparkline(d.change24h)}
+          </div>
+        `;
+      }).join("");
 
       grid.querySelectorAll(".stock-card").forEach(card => {
         card.onclick = () => {
@@ -240,7 +275,7 @@
       const weight = 100 / symbols.length;
       let total = 0;
       symbols.forEach(sym => {
-        total += (prices[sym] || 0) * (weight / 100);
+        total += (data[sym]?.price || 0) * (weight / 100);
       });
 
       list.textContent = symbols.join(" · ");
@@ -257,7 +292,7 @@
       };
     }
 
-    loadPrices();
+    loadData();
   </script>
 </body>
 </html>
