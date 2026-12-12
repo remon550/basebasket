@@ -3,100 +3,142 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BaseBasket — Personalized Stock Index on Base</title>
+  <title>BaseBasket — Coinbase Tokenized Stocks</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --base-blue: #0052ff;
-      --base-blue-dark: #003ecf;
-      --bg: #0a0a0a;
-      --card: #141414;
-      --text: #ffffff;
-      --muted: #a0a0a0;
-      --border: #2a2a2a;
+      --cb-blue: #0052ff;
+      --cb-blue-hover: #0047e0;
+      --bg: #ffffff;
+      --surface: #f7f8fa;
+      --card: #ffffff;
+      --text: #0a0b0d;
+      --muted: #5b616e;
+      --border: #e5e7eb;
+      --green: #05b169;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 20px;
     }
-    .container { max-width: 900px; margin: 0 auto; }
+    .container { max-width: 960px; margin: 0 auto; padding: 32px 20px; }
     header {
       text-align: center;
-      margin-bottom: 32px;
+      margin-bottom: 40px;
     }
-    header h1 {
-      font-size: 2.2rem;
+    .logo {
+      font-weight: 700;
+      font-size: 1.5rem;
+      color: var(--cb-blue);
       margin-bottom: 8px;
     }
-    header p { color: var(--muted); }
+    header h1 {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    header p { color: var(--muted); font-size: 1.05rem; }
     .badge {
       display: inline-block;
-      background: var(--base-blue);
-      color: white;
+      background: #eef2ff;
+      color: var(--cb-blue);
       font-size: 0.75rem;
-      padding: 4px 10px;
+      font-weight: 600;
+      padding: 6px 12px;
       border-radius: 999px;
-      margin-bottom: 12px;
+      margin-bottom: 16px;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 12px;
-      margin-bottom: 24px;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
     }
     .stock-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .stock-card:hover { border-color: var(--base-blue); }
-    .stock-card.selected {
-      border-color: var(--base-blue);
-      background: #0d1b3d;
-    }
-    .stock-card .symbol { font-weight: 700; font-size: 1.1rem; }
-    .stock-card .name { color: var(--muted); font-size: 0.85rem; }
-    .stock-card .price { margin-top: 8px; font-size: 1.05rem; }
-    .basket-panel {
-      background: var(--card);
-      border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px;
-      margin-bottom: 24px;
+      padding: 20px 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
     }
-    .basket-panel h2 { margin-bottom: 16px; }
-    .total {
-      font-size: 2.5rem;
+    .stock-card:hover {
+      border-color: var(--cb-blue);
+      box-shadow: 0 4px 12px rgba(0,82,255,0.08);
+    }
+    .stock-card.selected {
+      border-color: var(--cb-blue);
+      background: #f0f4ff;
+      box-shadow: 0 0 0 2px rgba(0,82,255,0.2);
+    }
+    .stock-card .symbol {
       font-weight: 700;
-      color: var(--base-blue);
+      font-size: 1.15rem;
+    }
+    .stock-card .name {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+    .stock-card .price {
+      margin-top: 12px;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+    .basket-panel {
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 28px;
+      margin-bottom: 32px;
+    }
+    .basket-panel h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .selected-list {
+      color: var(--muted);
+      margin-bottom: 8px;
+      min-height: 24px;
+    }
+    .total {
+      font-size: 2.8rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
       margin: 8px 0;
     }
-    .selected-list { margin: 12px 0; color: var(--muted); }
+    #weightInfo {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
     button.primary {
-      background: var(--base-blue);
+      background: var(--cb-blue);
       color: white;
       border: none;
-      padding: 14px 28px;
-      border-radius: 10px;
+      padding: 16px 32px;
+      border-radius: 56px;
       font-size: 1rem;
       font-weight: 600;
       cursor: pointer;
       width: 100%;
-      margin-top: 12px;
+      margin-top: 20px;
+      transition: background 0.15s;
     }
-    button.primary:hover { background: var(--base-blue-dark); }
-    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary:hover { background: var(--cb-blue-hover); }
+    button.primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
     .disclaimer {
       font-size: 0.8rem;
       color: var(--muted);
       text-align: center;
-      margin-top: 24px;
+      line-height: 1.4;
     }
     .loading { opacity: 0.6; }
   </style>
@@ -104,23 +146,24 @@
 <body>
   <div class="container">
     <header>
-      <div class="badge">#StocksMaxxing on Base</div>
-      <h1>BaseBasket</h1>
-      <p>Build your personalized basket of Coinbase Tokenized Stocks on Base</p>
+      <div class="logo">BaseBasket</div>
+      <div class="badge">#StocksMaxxing</div>
+      <h1>Build your stock basket</h1>
+      <p>Personalized index of Coinbase Tokenized Stocks on Base</p>
     </header>
 
     <div class="grid" id="stockGrid"></div>
 
     <div class="basket-panel">
       <h2>Your Basket</h2>
-      <div class="selected-list" id="selectedList">Select stocks above</div>
+      <div class="selected-list" id="selectedList">Select stocks to start</div>
       <div class="total" id="totalValue">$0.00</div>
-      <div id="weightInfo" style="color: var(--muted); font-size: 0.9rem;"></div>
+      <div id="weightInfo"></div>
       <button class="primary" id="buyBtn" disabled>Buy Basket</button>
     </div>
 
     <p class="disclaimer">
-      Demo for Base Stocks Maxxing. Coinbase Tokenized Stocks are issued by Coinbase and available only to eligible non-US users. Not investment advice. Verify contracts on base.org/assets before any transaction.
+      Demo for Base Stocks Maxxing. Coinbase Tokenized Stocks are issued by Coinbase and available only to eligible non-US users. Not investment advice. Always verify contracts on base.org/assets.
     </p>
   </div>
 
@@ -186,7 +229,7 @@
       const btn = document.getElementById("buyBtn");
 
       if (selected.size === 0) {
-        list.textContent = "Select stocks above";
+        list.textContent = "Select stocks to start";
         totalEl.textContent = "$0.00";
         weightEl.textContent = "";
         btn.disabled = true;
