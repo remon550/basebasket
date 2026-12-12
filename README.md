@@ -1,23 +1,14 @@
 # BaseBasket
 
-Personalized stock basket builder for Coinbase Tokenized Stocks on Base.
+Personalized equal-weight baskets of Coinbase tokenized stocks on Base.
 
-Built for **Stocks Maxxing** on Base.
+Live demo: https://basebasket.netlify.app
 
-## Live Demo
-**https://basebasket.netlify.app**
+- Official token contracts from the Coinbase tokenized-stocks API
+- Live price and 24h change from DexScreener
+- Invest a dollar amount and see weight, dollars, and estimated shares
+- Named share links so someone else opens the same call
+- Buy opens Uniswap on Base with USDC and that slice prefilled
+- Embedded live chart for the focused stock
 
-## Features
-- Select Coinbase tokenized stocks (AAPLc, NVDAc, METAc, GOOGLc, AMZNc)
-- Live prices from DexScreener
-- Equal-weight basket value
-- One-click Uniswap buy links
-
-## Track
-Programmable Stock Markets
-
-## Repo
-https://github.com/remon550/basebasket
-
-## Disclaimer
-Demo only. Coinbase Tokenized Stocks are for eligible non-US users. Not investment advice. Verify contracts on base.org/assets before any transaction.
+Hackathon demo for Base Stocks Maxxing. Not investment advice. Coinbase Tokenized Stocks are offered only to eligible non-US users.
