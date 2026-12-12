@@ -1,14 +1,13 @@
 # BaseBasket
 
-Personalized equal-weight baskets of Coinbase tokenized stocks on Base.
+Share a stock call on Base. The link freezes entry prices, so anyone can see if the call worked and buy the same Coinbase tokenized-stock basket.
 
 Live demo: https://basebasket.netlify.app
 
-- Official token contracts from the Coinbase tokenized-stocks API
-- Live price and 24h change from DexScreener
-- Invest a dollar amount and see weight, dollars, and estimated shares
-- Named share links so someone else opens the same call
-- Buy opens Uniswap on Base with USDC and that slice prefilled
-- Embedded live chart for the focused stock
+- Equal-weight baskets across 18 Coinbase tokenized stocks
+- Shared call locks the entry price and shows performance since the call
+- DEX price versus Coinbase's published reference (rich, cheap, or at reference)
+- Live pool chart and real hourly sparklines
+- Buy opens Uniswap on Base with USDC and the slice amount prefilled
 
-Hackathon demo for Base Stocks Maxxing. Not investment advice. Coinbase Tokenized Stocks are offered only to eligible non-US users.
+Hackathon demo for Base Stocks Maxxing, Programmable Stock Markets. Not investment advice. Coinbase Tokenized Stocks are offered only to eligible non-US users.
