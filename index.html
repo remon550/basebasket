@@ -89,7 +89,12 @@
     button.primary { background: var(--cb-blue); color: #fff; border: none; }
     button.primary:hover { background: var(--cb-blue-hover); }
     button.secondary { background: #fff; color: var(--cb-blue); border: 1px solid var(--cb-blue); }
-    button.primary:disabled, button.secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.chain {
+      flex: 1; border-radius: 56px; padding: 14px; font: inherit; font-weight: 600; cursor: pointer;
+      background: #0a0b0d; color: #fff; border: none;
+    }
+    button.chain:disabled { opacity: 0.45; cursor: not-allowed; }
+    .txlink { display: inline-block; margin-top: 12px; color: var(--cb-blue); font-weight: 600; }
     .agent {
       background: #0a0b0d; color: #fff; border-radius: 20px; padding: 16px 16px 14px; margin: 0 0 18px;
     }
@@ -221,9 +226,12 @@
       <div class="basket-change" id="basketChange"></div>
       <div class="table-scroll" id="tableWrap"></div>
       <div class="actions">
+        <button class="chain" id="postBtn" type="button" disabled>Post on Base</button>
         <button class="primary" id="buyBtn" type="button" disabled>Buy on Uniswap</button>
         <button class="secondary" id="shareBtn" type="button" disabled>Share call</button>
       </div>
+      <a class="txlink" id="txLink" hidden target="_blank" rel="noopener">View on Basescan</a>
+      <p class="mini" style="margin-top:8px">Post on Base deploys a one-line contract and emits this call. You sign once. Gas is a fraction of a cent if the wallet holds Base ETH.</p>
     </div>
     <p class="disclaimer">
       Demo for Base Stocks Maxxing. Live prices from DexScreener. “Rich / cheap” is the DEX price versus Coinbase’s published reference, not a forecast.
@@ -281,6 +289,7 @@
     let focus = null;
     let query = "";
     let call = null;
+    let posting = false;
 
     const params = new URLSearchParams(location.search);
     const shared = (params.get("basket") || "").split(",").filter((s) => STOCKS.some((x) => x.symbol === s));
@@ -299,7 +308,8 @@
         time: callTime || Math.floor(Date.now() / 1000),
         px: Object.fromEntries(shared.map((s, i) => [s, pxList[i]])),
         note: (params.get("note") || "").slice(0, 140),
-        by: params.get("by") === "agent" ? "agent" : "human"
+        by: params.get("by") === "agent" ? "agent" : "human",
+        tx: /^0x[0-9a-fA-F]{64}$/.test(params.get("tx") || "") ? params.get("tx") : ""
       };
     }
 
@@ -409,6 +419,7 @@
         p.set("px", list.map((s) => call.px[s]).join(","));
         p.set("t", String(call.time));
         if (call.by === "agent") p.set("by", "agent");
+        if (call.tx) p.set("tx", call.tx);
       }
       const qs = p.toString();
       history.replaceState(null, "", qs ? location.pathname + "?" + qs : location.pathname);
@@ -502,6 +513,8 @@
       const on = list.length > 0 && amount() > 0;
       document.getElementById("buyBtn").disabled = !on;
       document.getElementById("shareBtn").disabled = list.length === 0;
+      document.getElementById("postBtn").disabled = posting || list.length === 0;
+      showTx(call && call.tx);
       const banner = document.getElementById("callBanner");
       const listEl = document.getElementById("selectedList");
       const totalEl = document.getElementById("totalValue");
@@ -791,6 +804,89 @@
       e.preventDefault();
       runAgent("ask", document.getElementById("agentCmd").value);
     });
+
+    const CALL_BYTECODE = "0x608060405234801561000f575f5ffd5b5060405161027538038061027583398101604081905261002e9161011b565b336001600160a01b03167fabeb858384368a548b73d468e15147567bc9eb1ce8138e5d57b01a97362090a78585858560405161006d94939291906101e2565b60405180910390a25050505061022b565b634e487b7160e01b5f52604160045260245ffd5b5f82601f8301126100a1575f5ffd5b81516001600160401b038111156100ba576100ba61007e565b604051601f8201601f19908116603f011681016001600160401b03811182821017156100e8576100e861007e565b6040528181528382016020018510156100ff575f5ffd5b8160208501602083015e5f918101602001919091529392505050565b5f5f5f5f6080858703121561012e575f5ffd5b84516001600160401b03811115610143575f5ffd5b61014f87828801610092565b602087015190955090506001600160401b0381111561016c575f5ffd5b61017887828801610092565b60408701516060880151919550935090506001600160401b0381111561019c575f5ffd5b6101a887828801610092565b91505092959194509250565b5f81518084528060208401602086015e5f602082860101526020601f19601f83011685010191505092915050565b608081525f6101f460808301876101b4565b828103602084015261020681876101b4565b9050846040840152828103606084015261022081856101b4565b979650505050505050565b603e806102375f395ff3fe60806040525f5ffdfea2646970667358221220664425fa87eff031e9f3c3e2c75a7ca4e811db066d778f0ed0caec6fdb761bb064736f6c634300081c0033";
+
+    function encodeString(s) {
+      const bytes = new TextEncoder().encode(s);
+      let hex = "";
+      for (const b of bytes) hex += b.toString(16).padStart(2, "0");
+      const pad = (32 - (bytes.length % 32)) % 32;
+      return bytes.length.toString(16).padStart(64, "0") + hex + "00".repeat(pad);
+    }
+    function encodeConstructor(name, symbols, amount, note) {
+      const parts = [name, symbols, note].map(encodeString);
+      const headSize = 32 * 4;
+      let offset = headSize;
+      const offs = parts.map((p) => {
+        const here = offset;
+        offset += p.length / 2;
+        return here;
+      });
+      const head = [offs[0], offs[1], BigInt(Math.round(amount)), offs[2]]
+        .map((n) => n.toString(16).padStart(64, "0")).join("");
+      return "0x" + head + parts.join("");
+    }
+    function showTx(hash) {
+      const a = document.getElementById("txLink");
+      if (!hash || !/^0x[0-9a-fA-F]{64}$/.test(hash)) { a.hidden = true; return; }
+      a.hidden = false;
+      a.href = "https://basescan.org/tx/" + hash;
+      a.textContent = "Posted on Base · view transaction";
+    }
+    async function postOnchain() {
+      const eth = window.ethereum;
+      if (!eth) { toast("Open in Coinbase Wallet or MetaMask"); return; }
+      const list = symbols();
+      if (!list.length || posting) return;
+      if (!list.every((s) => quotes[s] && quotes[s].price > 0)) { toast("Wait for prices, then post"); return; }
+      posting = true;
+      renderBasket();
+      const btn = document.getElementById("postBtn");
+      btn.textContent = "Confirm in wallet";
+      try {
+        const accounts = await eth.request({ method: "eth_requestAccounts" });
+        const from = accounts[0];
+        try {
+          await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x2105" }] });
+        } catch (err) {
+          if (err && err.code === 4902) {
+            await eth.request({
+              method: "wallet_addEthereumChain",
+              params: [{
+                chainId: "0x2105",
+                chainName: "Base",
+                nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+                rpcUrls: ["https://mainnet.base.org"],
+                blockExplorerUrls: ["https://basescan.org"]
+              }]
+            });
+          } else throw err;
+        }
+        if (!callMatches()) {
+          call = {
+            time: Math.floor(Date.now() / 1000),
+            px: Object.fromEntries(list.map((s) => [s, quotes[s].price])),
+            note: noteText(),
+            by: "human",
+            tx: ""
+          };
+        }
+        const data = CALL_BYTECODE + encodeConstructor(basketName(), list.join(","), Math.round(amount()), noteText()).slice(2);
+        const hash = await eth.request({ method: "eth_sendTransaction", params: [{ from, data }] });
+        call.tx = hash;
+        renderBasket();
+        toast("Posted on Base");
+      } catch (err) {
+        const msg = err && err.message ? String(err.message) : "Wallet rejected the post";
+        toast(msg.length > 90 ? msg.slice(0, 90) : msg);
+      } finally {
+        posting = false;
+        btn.textContent = "Post on Base";
+        renderBasket();
+      }
+    }
+    document.getElementById("postBtn").onclick = postOnchain;
 
     loadQuotes();
     loadSparks();
