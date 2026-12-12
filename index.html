@@ -90,6 +90,26 @@
     button.primary:hover { background: var(--cb-blue-hover); }
     button.secondary { background: #fff; color: var(--cb-blue); border: 1px solid var(--cb-blue); }
     button.primary:disabled, button.secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .agent {
+      background: #0a0b0d; color: #fff; border-radius: 20px; padding: 16px 16px 14px; margin: 0 0 18px;
+    }
+    .agent-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; margin-bottom: 10px; }
+    .agent-head strong { font-size: 0.95rem; }
+    .agent-head span { color: #9aa3b2; font-size: 0.8rem; }
+    .agent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .agent-actions button, .agent-go {
+      background: transparent; color: #fff; border: 1px solid #3a4150; border-radius: 999px;
+      padding: 8px 12px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .agent-actions button:hover, .agent-go:hover { border-color: #fff; }
+    .agent-form { display: flex; gap: 8px; margin-top: 10px; }
+    .agent-form input {
+      flex: 1; border: 1px solid #3a4150; background: #14161a; color: #fff; border-radius: 12px;
+      padding: 10px 12px; font: inherit; outline: none;
+    }
+    .agent-form input:focus { border-color: #8eb0ff; }
+    .agent-log { margin: 10px 0 0 18px; color: #d5dbe6; font-size: 0.82rem; }
+    .agent-log li { margin: 3px 0; }
     .disclaimer { margin-top: 16px; font-size: 0.78rem; color: var(--muted); text-align: center; }
     .modal-overlay {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
@@ -133,9 +153,27 @@
     <header>
       <div class="logo">BaseBasket</div>
       <h1>Share a stock call on Base</h1>
-      <p>Build an equal-weight basket of Coinbase tokenized stocks. The link freezes the entry price, so anyone can see if the call worked and buy the same basket.</p>
-      <div class="badge">#StocksMaxxing · Programmable Stock Markets</div>
+      <p>Build an equal-weight basket of Coinbase tokenized stocks, or let the agent pick from live prices and the Coinbase reference. The link freezes the entry price.</p>
+      <div class="badge">#StocksMaxxing · Markets + Agents</div>
     </header>
+
+    <section class="agent" id="agent">
+      <div class="agent-head">
+        <strong>Basket agent</strong>
+        <span>Reads the book, drops rich names, writes the call.</span>
+      </div>
+      <div class="agent-actions">
+        <button type="button" data-agent="cheap">Buy cheap vs reference</button>
+        <button type="button" data-agent="momentum">Follow 24h leaders</button>
+        <button type="button" data-agent="avoid">Leaders, skip rich</button>
+        <button type="button" data-agent="ai">AI, skip rich</button>
+      </div>
+      <form class="agent-form" id="agentForm">
+        <input id="agentCmd" maxlength="160" placeholder="Ask: cheap AI names, or skip anything rich" />
+        <button class="agent-go" type="submit">Run</button>
+      </form>
+      <ol class="agent-log" id="agentLog"></ol>
+    </section>
 
     <div class="toolbar" id="presets">
       <button class="preset" type="button" data-preset="tech">Tech</button>
@@ -396,6 +434,8 @@
         for (const s of STOCKS) quotes[s.symbol] = quotes[s.symbol] || { price: 0, change: 0 };
       }
       render();
+      const agentMode = params.get("agent");
+      if (agentMode && !shared.length) runAgent(agentMode);
     }
 
     async function loadSparks() {
@@ -582,6 +622,105 @@
       }
       renderBasket();
     };
+
+    function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+    async function runAgent(kind, rawCmd) {
+      const cmd = (rawCmd || "").toLowerCase();
+      const all = STOCKS.map((s) => {
+        const q = quotes[s.symbol] || { price: 0, change: 0 };
+        return { ...s, price: q.price, change: q.change || 0, gap: gap(q.price, NAV[s.symbol]) };
+      }).filter((r) => r.price > 0);
+      const ol = document.getElementById("agentLog");
+      const lines = [];
+      const push = (line) => {
+        lines.push(line);
+        ol.innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
+      };
+      if (!all.length) {
+        push("No live prices yet. Run the agent again in a second.");
+        return;
+      }
+      let mode = kind;
+      if (!mode || mode === "ask") {
+        if (/cheap|discount|reference/.test(cmd)) mode = "cheap";
+        else if (/ai|chip|nvidia/.test(cmd)) mode = "ai";
+        else if (/rich|avoid|skip/.test(cmd)) mode = "avoid";
+        else mode = "momentum";
+      }
+      const aiSet = new Set(["NVDAc", "AMDc", "AVGOc", "PLTRc", "ANTc"]);
+      const aiAsked = /ai|chip|nvidia/.test(cmd);
+      push(`Read ${all.length} Coinbase stocks with a live Base price.`);
+      await sleep(250);
+
+      let picked = [];
+      let name = "Agent call";
+      let thesis = "";
+      if (mode === "cheap") {
+        let pool = all.filter((r) => r.gap != null);
+        if (aiAsked) {
+          pool = pool.filter((r) => aiSet.has(r.symbol));
+          push("Kept only AI names, then ranked them against the Coinbase reference.");
+        } else {
+          push(`${pool.length} names have a Coinbase reference. Ranking the discounts.`);
+        }
+        await sleep(250);
+        picked = pool.slice().sort((a, b) => a.gap - b.gap).slice(0, 5);
+        name = aiAsked ? "Agent: cheap AI" : "Agent: cheap vs reference";
+        thesis = picked.length
+          ? `Widest discounts to the Coinbase reference: ${picked.map((r) => r.symbol + " " + r.gap.toFixed(2) + "%").join(", ")}.`
+          : "No reference price on this set.";
+      } else if (mode === "momentum") {
+        picked = all.slice().sort((a, b) => b.change - a.change).slice(0, 5);
+        push("Ranked the book by 24h change and took the top 5.");
+        await sleep(250);
+        name = "Agent: 24h leaders";
+        thesis = `Strongest 24h moves: ${picked.map((r) => r.symbol + " " + (r.change >= 0 ? "+" : "") + r.change.toFixed(2) + "%").join(", ")}.`;
+      } else if (mode === "ai") {
+        const pool = all.filter((r) => aiSet.has(r.symbol));
+        const rich = pool.filter((r) => r.gap != null && r.gap > 1);
+        picked = pool.filter((r) => !(r.gap != null && r.gap > 1));
+        if (!picked.length) picked = pool;
+        push("Universe is NVDA, AMD, Broadcom, Palantir, and Anthropic.");
+        await sleep(250);
+        push(rich.length ? `Dropped ${rich.map((r) => r.symbol).join(", ")} for trading more than 1% rich.` : "None of the AI names were more than 1% rich.");
+        name = "Agent: AI, skip rich";
+        thesis = rich.length
+          ? `Held the AI basket and dropped ${rich.map((r) => r.symbol).join(", ")}, which traded rich to Coinbase.`
+          : "Held the AI names. None were more than 1% rich to the Coinbase reference.";
+      } else {
+        const rich = all.filter((r) => r.gap != null && r.gap > 0.35);
+        const pool = all.filter((r) => !(r.gap != null && r.gap > 0.35));
+        push(rich.length
+          ? `Dropped ${rich.map((r) => r.symbol).join(", ")} for trading rich to the reference.`
+          : "Nothing in the book was rich to the Coinbase reference.");
+        await sleep(250);
+        picked = pool.slice().sort((a, b) => b.change - a.change).slice(0, 5);
+        push("Took the best 24h moves still left.");
+        name = "Agent: leaders, not rich";
+        thesis = `Skipped rich names and kept the best 24h moves: ${picked.map((r) => r.symbol).join(", ")}.`;
+      }
+
+      selected.clear();
+      call = null;
+      picked.forEach((r) => selected.add(r.symbol));
+      document.getElementById("basketName").value = name.slice(0, 40);
+      document.getElementById("note").value = thesis.slice(0, 140);
+      document.querySelectorAll(".preset").forEach((b) => b.classList.remove("active"));
+      if (picked[0]) showChart(picked[0].symbol);
+      push(`Wrote ${picked.map((r) => r.symbol).join(", ") || "nothing"} into the call.`);
+      render();
+    }
+
+    document.getElementById("agent").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-agent]");
+      if (!btn) return;
+      runAgent(btn.dataset.agent);
+    });
+    document.getElementById("agentForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runAgent("ask", document.getElementById("agentCmd").value);
+    });
 
     loadQuotes();
     loadSparks();
