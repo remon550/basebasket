@@ -26,134 +26,76 @@
       line-height: 1.5;
     }
     .container { max-width: 960px; margin: 0 auto; padding: 32px 20px; }
-    header {
-      text-align: center;
-      margin-bottom: 40px;
-    }
-    .logo {
-      font-weight: 700;
-      font-size: 1.5rem;
-      color: var(--cb-blue);
-      margin-bottom: 8px;
-    }
-    header h1 {
-      font-size: 2.4rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 8px;
-    }
+    header { text-align: center; margin-bottom: 40px; }
+    .logo { font-weight: 700; font-size: 1.5rem; color: var(--cb-blue); margin-bottom: 8px; }
+    header h1 { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
     header p { color: var(--muted); font-size: 1.05rem; }
-    .badge {
-      display: inline-block;
-      background: #eef2ff;
-      color: var(--cb-blue);
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 999px;
-      margin-bottom: 16px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 16px;
-      margin-bottom: 32px;
-    }
-    .stock-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-    }
-    .stock-card:hover {
-      border-color: var(--cb-blue);
-      box-shadow: 0 4px 12px rgba(0,82,255,0.08);
-    }
-    .stock-card.selected {
-      border-color: var(--cb-blue);
-      background: #f0f4ff;
-      box-shadow: 0 0 0 2px rgba(0,82,255,0.2);
-    }
-    .stock-card .symbol {
-      font-weight: 700;
-      font-size: 1.1rem;
-    }
-    .stock-card .name {
-      color: var(--muted);
-      font-size: 0.8rem;
-      margin-top: 1px;
-    }
-    .stock-card .price {
-      margin-top: 8px;
-      font-size: 1.05rem;
-      font-weight: 600;
-    }
-    .change {
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-top: 2px;
-    }
+    .badge { display: inline-block; background: #eef2ff; color: var(--cb-blue); font-size: 0.75rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 32px; }
+    .stock-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; cursor: pointer; transition: all 0.15s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .stock-card:hover { border-color: var(--cb-blue); box-shadow: 0 4px 12px rgba(0,82,255,0.08); }
+    .stock-card.selected { border-color: var(--cb-blue); background: #f0f4ff; box-shadow: 0 0 0 2px rgba(0,82,255,0.2); }
+    .stock-card .symbol { font-weight: 700; font-size: 1.1rem; }
+    .stock-card .name { color: var(--muted); font-size: 0.8rem; margin-top: 1px; }
+    .stock-card .price { margin-top: 8px; font-size: 1.05rem; font-weight: 600; }
+    .change { font-size: 0.85rem; font-weight: 600; margin-top: 2px; }
     .change.up { color: var(--green); }
     .change.down { color: var(--red); }
-    .sparkline {
-      width: 100%;
-      height: 40px;
-      margin-top: 8px;
+    .sparkline { width: 100%; height: 40px; margin-top: 8px; }
+    .basket-panel { background: var(--surface); border-radius: 20px; padding: 28px; margin-bottom: 32px; }
+    .basket-panel h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 12px; }
+    .selected-list { color: var(--muted); margin-bottom: 8px; min-height: 24px; }
+    .total { font-size: 2.8rem; font-weight: 700; letter-spacing: -0.03em; margin: 8px 0; }
+    #weightInfo { color: var(--muted); font-size: 0.9rem; }
+    button.primary { background: var(--cb-blue); color: white; border: none; padding: 16px 32px; border-radius: 56px; font-size: 1rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 20px; transition: background 0.15s; }
+    button.primary:hover { background: var(--cb-blue-hover); }
+    button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .disclaimer { font-size: 0.8rem; color: var(--muted); text-align: center; line-height: 1.4; }
+    .loading { opacity: 0.6; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
     }
-    .basket-panel {
-      background: var(--surface);
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: white;
       border-radius: 20px;
       padding: 28px;
-      margin-bottom: 32px;
+      width: 90%;
+      max-width: 420px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
     }
-    .basket-panel h2 {
-      font-size: 1.25rem;
+    .modal h3 { margin-bottom: 8px; font-size: 1.25rem; }
+    .modal p { color: var(--muted); margin-bottom: 16px; font-size: 0.95rem; }
+    .link-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .link-list a {
+      display: block;
+      background: var(--surface);
+      padding: 12px 16px;
+      border-radius: 12px;
+      text-decoration: none;
+      color: var(--cb-blue);
       font-weight: 600;
-      margin-bottom: 12px;
+      font-size: 0.95rem;
     }
-    .selected-list {
-      color: var(--muted);
-      margin-bottom: 8px;
-      min-height: 24px;
-    }
-    .total {
-      font-size: 2.8rem;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      margin: 8px 0;
-    }
-    #weightInfo {
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-    button.primary {
+    .link-list a:hover { background: #eef2ff; }
+    .modal-close {
       background: var(--cb-blue);
       color: white;
       border: none;
-      padding: 16px 32px;
+      padding: 12px;
       border-radius: 56px;
-      font-size: 1rem;
+      width: 100%;
       font-weight: 600;
       cursor: pointer;
-      width: 100%;
-      margin-top: 20px;
-      transition: background 0.15s;
     }
-    button.primary:hover { background: var(--cb-blue-hover); }
-    button.primary:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .disclaimer {
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-align: center;
-      line-height: 1.4;
-    }
-    .loading { opacity: 0.6; }
   </style>
 </head>
 <body>
@@ -180,6 +122,15 @@
     </p>
   </div>
 
+  <div class="modal-overlay" id="modal">
+    <div class="modal">
+      <h3>Buy your basket</h3>
+      <p>Open Uniswap for each selected stock:</p>
+      <div class="link-list" id="linkList"></div>
+      <button class="modal-close" onclick="document.getElementById('modal').classList.remove('show')">Close</button>
+    </div>
+  </div>
+
   <script>
     const STOCKS = [
       { symbol: "AAPLc", name: "Apple", address: "0xb200000000000000000000c2e324d24d7eecd1fb" },
@@ -190,7 +141,7 @@
     ];
 
     const selected = new Set();
-    const data = {}; // { symbol: { price, change24h } }
+    const data = {};
 
     async function fetchData(address) {
       try {
@@ -210,7 +161,6 @@
     function makeSparkline(change) {
       const isUp = change >= 0;
       const color = isUp ? "#05b169" : "#cf202f";
-      // Simple fake sparkline based on direction
       const points = isUp
         ? "0,32 20,28 40,24 60,18 80,12 100,8 120,4"
         : "0,8 20,12 40,18 60,24 80,28 100,32 120,36";
@@ -284,11 +234,13 @@
       btn.disabled = false;
 
       btn.onclick = () => {
-        const links = symbols.map(sym => {
+        const linkList = document.getElementById("linkList");
+        linkList.innerHTML = symbols.map(sym => {
           const s = STOCKS.find(x => x.symbol === sym);
-          return `https://app.uniswap.org/#/swap?chain=base&outputCurrency=${s.address}`;
-        });
-        alert("Open these Uniswap links to buy each stock:\n\n" + links.join("\n"));
+          const url = `https://app.uniswap.org/#/swap?chain=base&outputCurrency=${s.address}`;
+          return `<a href="${url}" target="_blank" rel="noopener">Buy ${s.symbol} on Uniswap</a>`;
+        }).join("");
+        document.getElementById("modal").classList.add("show");
       };
     }
 
