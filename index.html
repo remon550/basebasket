@@ -26,11 +26,23 @@
       line-height: 1.5;
     }
     .container { max-width: 960px; margin: 0 auto; padding: 32px 20px; }
-    header { text-align: center; margin-bottom: 40px; }
+    header { text-align: center; margin-bottom: 32px; }
     .logo { font-weight: 700; font-size: 1.5rem; color: var(--cb-blue); margin-bottom: 8px; }
     header h1 { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
     header p { color: var(--muted); font-size: 1.05rem; }
     .badge { display: inline-block; background: #eef2ff; color: var(--cb-blue); font-size: 0.75rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; margin-bottom: 16px; }
+    .presets { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 24px; }
+    .preset {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .preset:hover { border-color: var(--cb-blue); color: var(--cb-blue); }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 32px; }
     .stock-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; cursor: pointer; transition: all 0.15s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
     .stock-card:hover { border-color: var(--cb-blue); box-shadow: 0 4px 12px rgba(0,82,255,0.08); }
@@ -46,14 +58,27 @@
     .basket-panel h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 12px; }
     .selected-list { color: var(--muted); margin-bottom: 8px; min-height: 24px; }
     .total { font-size: 2.8rem; font-weight: 700; letter-spacing: -0.03em; margin: 8px 0; }
+    .basket-change { font-size: 1.1rem; font-weight: 600; margin: 4px 0 12px; }
     #weightInfo { color: var(--muted); font-size: 0.9rem; }
-    button.primary { background: var(--cb-blue); color: white; border: none; padding: 16px 32px; border-radius: 56px; font-size: 1rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 20px; transition: background 0.15s; }
+    .actions { display: flex; gap: 12px; margin-top: 20px; }
+    button.primary, button.secondary {
+      flex: 1;
+      border: none;
+      padding: 16px;
+      border-radius: 56px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button.primary { background: var(--cb-blue); color: white; }
     button.primary:hover { background: var(--cb-blue-hover); }
-    button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary:disabled, button.secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: white; color: var(--cb-blue); border: 1px solid var(--cb-blue); }
+    button.secondary:hover { background: #f0f4ff; }
     .disclaimer { font-size: 0.8rem; color: var(--muted); text-align: center; line-height: 1.4; }
     .loading { opacity: 0.6; }
 
-    /* Modal */
     .modal-overlay {
       display: none;
       position: fixed;
@@ -96,6 +121,21 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0a0b0d;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 2000;
+    }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
@@ -107,14 +147,25 @@
       <p>Personalized index of Coinbase Tokenized Stocks on Base</p>
     </header>
 
+    <div class="presets">
+      <button class="preset" data-preset="tech">Tech Leaders</button>
+      <button class="preset" data-preset="growth">Growth</button>
+      <button class="preset" data-preset="all">All</button>
+      <button class="preset" data-preset="clear">Clear</button>
+    </div>
+
     <div class="grid" id="stockGrid"></div>
 
     <div class="basket-panel">
       <h2>Your Basket</h2>
       <div class="selected-list" id="selectedList">Select stocks to start</div>
       <div class="total" id="totalValue">$0.00</div>
+      <div class="basket-change" id="basketChange"></div>
       <div id="weightInfo"></div>
-      <button class="primary" id="buyBtn" disabled>Buy Basket</button>
+      <div class="actions">
+        <button class="primary" id="buyBtn" disabled>Buy Basket</button>
+        <button class="secondary" id="shareBtn" disabled>Share Basket</button>
+      </div>
     </div>
 
     <p class="disclaimer">
@@ -131,17 +182,36 @@
     </div>
   </div>
 
+  <div class="toast" id="toast">Link copied!</div>
+
   <script>
     const STOCKS = [
       { symbol: "AAPLc", name: "Apple", address: "0xb200000000000000000000c2e324d24d7eecd1fb" },
       { symbol: "NVDAc", name: "NVIDIA", address: "0xb20000000000000000000078ee7ce2fe4908108c" },
       { symbol: "METAc", name: "Meta", address: "0xb2000000000000000000008bc8786b856e61707c" },
       { symbol: "GOOGLc", name: "Alphabet", address: "0xb2000000000000000000002d0ba3164cc74f58b7" },
-      { symbol: "AMZNc", name: "Amazon", address: "0xb200000000000000000000d9192b6b456483c2e8" }
+      { symbol: "AMZNc", name: "Amazon", address: "0xb200000000000000000000d9192b6b456483c2e8" },
+      { symbol: "TSLAc", name: "Tesla", address: "0xb2000000000000000000000cd0" },
+      { symbol: "MSFTc", name: "Microsoft", address: "0xb200000000000000000000msft" }
     ];
+
+    const PRESETS = {
+      tech: ["AAPLc", "NVDAc", "METAc", "GOOGLc", "MSFTc"],
+      growth: ["NVDAc", "TSLAc", "AMZNc"],
+      all: STOCKS.map(s => s.symbol)
+    };
 
     const selected = new Set();
     const data = {};
+
+    // Load from URL on start
+    const params = new URLSearchParams(location.search);
+    const shared = params.get("basket");
+    if (shared) {
+      shared.split(",").forEach(s => {
+        if (STOCKS.some(x => x.symbol === s)) selected.add(s);
+      });
+    }
 
     async function fetchData(address) {
       try {
@@ -210,30 +280,42 @@
     function updateBasket() {
       const list = document.getElementById("selectedList");
       const totalEl = document.getElementById("totalValue");
+      const changeEl = document.getElementById("basketChange");
       const weightEl = document.getElementById("weightInfo");
-      const btn = document.getElementById("buyBtn");
+      const buyBtn = document.getElementById("buyBtn");
+      const shareBtn = document.getElementById("shareBtn");
 
       if (selected.size === 0) {
         list.textContent = "Select stocks to start";
         totalEl.textContent = "$0.00";
+        changeEl.textContent = "";
         weightEl.textContent = "";
-        btn.disabled = true;
+        buyBtn.disabled = true;
+        shareBtn.disabled = true;
         return;
       }
 
       const symbols = [...selected];
       const weight = 100 / symbols.length;
       let total = 0;
+      let changeSum = 0;
       symbols.forEach(sym => {
-        total += (data[sym]?.price || 0) * (weight / 100);
+        const d = data[sym] || { price: 0, change24h: 0 };
+        total += d.price * (weight / 100);
+        changeSum += d.change24h;
       });
+      const avgChange = changeSum / symbols.length;
 
       list.textContent = symbols.join(" · ");
       totalEl.textContent = `$${total.toFixed(2)}`;
+      const sign = avgChange >= 0 ? "+" : "";
+      changeEl.textContent = `${sign}${avgChange.toFixed(2)}% 24h`;
+      changeEl.className = "basket-change " + (avgChange >= 0 ? "up" : "down");
       weightEl.textContent = `Equal weight · ${weight.toFixed(1)}% each`;
-      btn.disabled = false;
+      buyBtn.disabled = false;
+      shareBtn.disabled = false;
 
-      btn.onclick = () => {
+      buyBtn.onclick = () => {
         const linkList = document.getElementById("linkList");
         linkList.innerHTML = symbols.map(sym => {
           const s = STOCKS.find(x => x.symbol === sym);
@@ -242,7 +324,31 @@
         }).join("");
         document.getElementById("modal").classList.add("show");
       };
+
+      shareBtn.onclick = () => {
+        const url = `${location.origin}${location.pathname}?basket=${symbols.join(",")}`;
+        navigator.clipboard.writeText(url).then(() => {
+          const toast = document.getElementById("toast");
+          toast.classList.add("show");
+          setTimeout(() => toast.classList.remove("show"), 2000);
+        });
+      };
     }
+
+    // Presets
+    document.querySelectorAll(".preset").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.preset;
+        selected.clear();
+        if (key === "clear") {
+          // already cleared
+        } else if (PRESETS[key]) {
+          PRESETS[key].forEach(s => selected.add(s));
+        }
+        renderGrid();
+        updateBasket();
+      };
+    });
 
     loadData();
   </script>
